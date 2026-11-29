@@ -10,9 +10,19 @@
   body { font: 1rem/1.6 system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; color: #1b1a2e; }
   h1 { font-size: 1.6rem; } h2 { font-size: 1.2rem; margin-top: 2rem; }
   a { color: #4338ca; }
+  .back a { display: inline-block; padding: 10px 0; font-weight: 600; }
+  .lang + .lang { border-top: 1px solid #c8c8d0; margin-top: 2.5rem; padding-top: 1rem; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #16152a; color: #ecebf7; }
+    a { color: #8f88ff; }
+    .lang + .lang { border-color: #44445a; }
+  }
 </style>
+<script src="/pages.js" defer></script>
 </head>
 <body>
+<p class="back"><a href="/">← Back to Recorte · Volver a Recorte</a></p>
+<div class="lang" id="en" lang="en">
 <h1>Recorte: privacy</h1>
 <p>Last updated: 29 November 2026. Recorte removes the background from photos. It is free and open source, by Juris
 Games (<a href="https://github.com/kleiders3010/recorte">source code</a>). The Android app opens the same web app at
@@ -71,10 +81,10 @@ address (never the address itself), deleted the next day.</p>
 <h2>Contact</h2>
 <p>hello@jurisgames.com</p>
 
-<hr>
+</div>
 
-<h1 lang="es">Recorte: privacidad</h1>
-<div lang="es">
+<div class="lang" id="es" lang="es" data-title="Recorte · Privacidad">
+<h1>Recorte: privacidad</h1>
 <p>Última actualización: 29 de noviembre de 2026. Recorte le saca el fondo a las fotos. Es gratis y de código abierto,
 de Juris Games (<a href="https://github.com/kleiders3010/recorte">código fuente</a>). La app de Android abre la misma
 app web en cutout.jurisgames.com.</p>

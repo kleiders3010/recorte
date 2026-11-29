@@ -6,7 +6,7 @@ const CACHE = "recorte-app-2";
 const at = (f) => new URL(f, self.registration.scope).href;
 const OFFLINE = at("offline");
 const SHELL = at("./");
-const FILES = ["offline", "privacy", "offline.js", "i18n.js", "feedback.js", "style.css", "app.js", "cut.js", "img/icon-192.png", "manifest.webmanifest",
+const FILES = ["offline", "privacy", "offline.js", "pages.js", "i18n.js", "feedback.js", "style.css", "app.js", "cut.js", "img/icon-192.png", "manifest.webmanifest",
   "vendor/ort/ort.all.min.mjs", "vendor/ort/ort.wasm.min.mjs", "vendor/ort/ort-wasm-simd-threaded.mjs", "vendor/ort/ort-wasm-simd-threaded.jsep.mjs"].map(at);
 
 self.addEventListener("install", (e) => {

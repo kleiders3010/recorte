@@ -1103,7 +1103,7 @@ $("#saveBtn").onclick = () => busySave($("#saveBtn"), async () => {
   it.saved = true;
   drawStrip();
   saveSession();
-  toast(t("Saved in your Downloads: {name}", { name: f.name }), canShareFiles() ? { label: t("Share"), run: () => share([f]) } : null);
+  toast(t("Downloading {name}. If it doesn't show in your downloads, use Share.", { name: f.name }), canShareFiles() ? { label: t("Share"), run: () => share([f]) } : null);
 });
 $("#shareBtn").onclick = () => busySave($("#shareBtn"), async () => {
   const it = S.cur;
@@ -1127,7 +1127,7 @@ $("#saveAll").onclick = () => busySave($("#saveAll"), async () => {
   for (const it of done) it.saved = true;
   drawStrip();
   saveSession();
-  toast(t("Saved {n} photos in your Downloads. If your browser asks about saving several files, allow it.", { n: done.length }));
+  toast(t("Downloading {n} photos. If your browser asks about saving several files, allow it.", { n: done.length }));
 });
 
 // ---------- feedback ----------

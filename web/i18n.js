@@ -59,8 +59,8 @@ const DICT = {
     "{n} photo from last time is still here.": "Sigue acá {n} foto de la última vez.",
     "Saving…": "Guardando…",
     "Couldn't make the picture: this device ran out of memory. Close other apps and try again.": "No se pudo armar la imagen: este dispositivo se quedó sin memoria. Cerrá otras apps y probá de nuevo.",
-    "Saved {n} photos in your Downloads. If your browser asks about saving several files, allow it.": "Se guardaron {n} fotos en tus Descargas. Si el navegador pregunta por guardar varios archivos, permitilo.",
-    "Saved {n} photo in your Downloads. If your browser asks about saving several files, allow it.": "Se guardó {n} foto en tus Descargas. Si el navegador pregunta por guardar varios archivos, permitilo.",
+    "Downloading {n} photos. If your browser asks about saving several files, allow it.": "Descargando {n} fotos. Si el navegador pregunta por guardar varios archivos, permitilo.",
+    "Downloading {n} photo. If your browser asks about saving several files, allow it.": "Descargando {n} foto. Si el navegador pregunta por guardar varios archivos, permitilo.",
     "Recorte was still setting up. Share the photos again: it works from now on.": "Recorte todavía se estaba preparando. Compartí las fotos de nuevo: desde ahora funciona.",
     "Getting ready…": "Preparando…",
     "Cutting out… {s} s (usually about {n} s)": "Recortando… {s} s (suele tardar unos {n} s)",
@@ -125,7 +125,7 @@ const DICT = {
     "(no background)": "(sin fondo)",
     "(new background)": "(fondo nuevo)",
     "Sharing didn't work here. Use Save instead.": "Compartir no funcionó acá. Usá Guardar.",
-    "Saved in your Downloads: {name}": "Guardada en tus Descargas: {name}",
+    "Downloading {name}. If it doesn't show in your downloads, use Share.": "Descargando {name}. Si no aparece en tus descargas, usá Compartir.",
     "Saved {n} photos in your Downloads": "Se guardaron {n} fotos en tus Descargas",
     "Saved {n} photo in your Downloads": "Se guardó {n} foto en tus Descargas",
     "No connection. Open Recorte once with internet, and after that it works offline.": "No hay conexión. Abrí Recorte una vez con internet y después funciona sin conexión.",
@@ -154,7 +154,7 @@ const table = LANG !== "en" && Object.hasOwn(DICT, LANG) ? DICT[LANG] : {};
 export const ONE = {
   "{n} cut-out photos aren't saved. Tap Back again to leave without them.": "{n} cut-out photo isn't saved. Tap Back again to leave without it.",
   "Saved {n} photos in your Downloads": "Saved {n} photo in your Downloads",
-  "Saved {n} photos in your Downloads. If your browser asks about saving several files, allow it.": "Saved {n} photo in your Downloads. If your browser asks about saving several files, allow it.",
+  "Downloading {n} photos. If your browser asks about saving several files, allow it.": "Downloading {n} photo. If your browser asks about saving several files, allow it.",
   "{n} photos from last time are still here.": "{n} photo from last time is still here.",
 };
 
