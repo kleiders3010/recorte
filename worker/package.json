@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "description": "Deployed with this exact wrangler; onnxruntime-web is the runtime the page uses (tools/prep_parts.py copies it into web/)",
+  "devDependencies": {
+    "onnxruntime-web": "1.31.1",
+    "wrangler": "4.166.0"
+  },
+  "type": "module"
+}

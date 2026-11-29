@@ -1,0 +1,8 @@
+# Local test copy (no domain). Recorte: static files only (the page does all the work on the device; nothing is uploaded). No Worker script.
+name = "recorte"
+compatibility_date = "2026-09-01"
+workers_dev = false
+
+[assets]
+directory = "../web"
+not_found_handling = "404-page"
