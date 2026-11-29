@@ -873,4 +873,24 @@ document.addEventListener("click", (e) => {
 
 // ---------- offline copy of the app ----------
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+// ---------- photos shared to Recorte (share sheet, APP-RULES 222): sw.js keeps them in "recorte-share" ----------
+async function takeShared() {
+  const q = new URLSearchParams(location.search), n = q.get("shared");
+  if (n === null) return;
+  history.replaceState(null, "", location.pathname);
+  if (n === "lost") { toast(t("Recorte wasn't ready for that yet. Share the photos again.")); return; }
+  const files = [];
+  try {
+    const c = await caches.open("recorte-share");
+    for (const k of await c.keys()) {
+      const r = await c.match(k);
+      if (r) files.push(new File([await r.blob()], decodeURIComponent(r.headers.get("x-name") || "photo"), { type: r.headers.get("content-type") || "image/jpeg" }));
+      await c.delete(k);
+    }
+  } catch {}
+  if (files.length) addFiles(files);
+  else toast(t("No photo came with the share. Try choosing it here instead."));
+}
+takeShared();
 document.documentElement.lang = LANG;

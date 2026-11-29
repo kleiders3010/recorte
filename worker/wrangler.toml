@@ -1,5 +1,7 @@
-# Recorte: static files only (the page does all the work on the device; nothing is uploaded). No Worker script.
+# Recorte: static files (the page does all the work on the device; nothing is uploaded) plus src/index.js, which only
+# answers a share from the phone's share sheet that came before the app's offline copy was installed.
 name = "recorte"
+main = "src/index.js"
 compatibility_date = "2026-09-01"
 workers_dev = false
 routes = [
@@ -7,5 +9,8 @@ routes = [
 ]
 
 [assets]
+binding = "ASSETS"
 directory = "../web"
 not_found_handling = "404-page"
+# a share is a navigation POST, which the asset router would answer with the 404 page: send it here first
+run_worker_first = ["/share"]

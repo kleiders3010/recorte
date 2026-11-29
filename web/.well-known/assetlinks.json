@@ -1,0 +1,11 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.jurisgames.recorte",
+    "sha256_cert_fingerprints": [
+      "DA:4F:25:92:A8:41:8C:FD:08:0F:62:5D:58:1D:92:5A:D3:0A:22:96:0D:46:2E:A2:BA:11:8C:26:DF:7B:13:C8",
+      "2D:74:7C:86:0E:0A:1B:41:C7:72:C2:59:CF:D5:84:93:F5:B5:C7:75:A5:A5:9E:53:97:D6:99:3C:43:3C:BA:26"
+    ]
+  }
+}]

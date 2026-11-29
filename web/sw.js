@@ -22,8 +22,20 @@ const keep = (key, res) => {
   if (res.ok && res.type === "basic") caches.open(CACHE).then((c) => c.put(key, res.clone())).catch(() => {});
   return res;
 };
+// Photos shared to Recorte (the phone's share sheet, APP-RULES 222) arrive as a POST to /share: they are kept in
+// "recorte-share" for the page to pick up (?shared=<count>), never sent anywhere.
+const SHARE = "recorte-share";
+async function takeShare(req) {
+  let files = [];
+  try { files = (await req.formData()).getAll("photos").filter((f) => f && typeof f !== "string" && f.size); } catch {}
+  const c = await caches.open(SHARE);
+  await Promise.all((await c.keys()).map((k) => c.delete(k)));
+  await Promise.all(files.map((f, i) => c.put(at("shared/" + i), new Response(f, { headers: { "content-type": f.type || "image/jpeg", "x-name": encodeURIComponent(f.name || "photo") } }))));
+  return Response.redirect(at("./?shared=" + files.length), 303);
+}
 self.addEventListener("fetch", (e) => {
   const req = e.request;
+  if (req.method === "POST" && new URL(req.url).pathname === "/share") { e.respondWith(takeShare(req)); return; }
   if (req.method !== "GET") return;
   if (req.mode === "navigate") {
     const page = !/\/(offline|privacy|404)(\.html)?$/.test(new URL(req.url).pathname);

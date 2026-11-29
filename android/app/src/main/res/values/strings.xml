@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Recorte</string>
+    <string name="asset_statements" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://cutout.jurisgames.com\" } }]</string>
+    <string name="share_target" translatable="false">{ \"action\": \"https://cutout.jurisgames.com/share\", \"method\": \"POST\", \"enctype\": \"multipart/form-data\", \"params\": { \"files\": [{ \"name\": \"photos\", \"accept\": [\"image/*\"] }] } }</string>
+</resources>
