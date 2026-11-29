@@ -27,7 +27,9 @@ with sync_playwright() as p:
         pg = ctx.new_page()
         pg.goto(f"{BASE}/?ep=cpu")
         pg.set_input_files("#pick", DOG)
+        pg.click("#dlGo", timeout=15000)  # the ask before the download (U-RC1)
         pg.wait_for_function("() => __R.cur && __R.cur.state === 'done'", timeout=240000)
+        pg.add_style_tag(content="#doneHint { display: none !important; }")  # the first-cut hint covers the subject in a store picture
         pg.wait_for_timeout(700)
         pg.screenshot(path=str(HERE / f"shots-{lang}/1-cut{SUF[lang]}.png"))
         if cut_png is None:

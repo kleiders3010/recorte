@@ -2,11 +2,11 @@
 // and files come fresh from the server when there is a connection (network first) and from the kept copy when there
 // is none. The cutting model and runtime are kept by cut.js in their own cache ("recorte-model-1"), never here.
 // The offline page is for a phone that never had the app (APP-RULES 178).
-const CACHE = "recorte-app-1";
+const CACHE = "recorte-app-2";
 const at = (f) => new URL(f, self.registration.scope).href;
 const OFFLINE = at("offline");
 const SHELL = at("./");
-const FILES = ["offline", "offline.js", "i18n.js", "feedback.js", "style.css", "app.js", "cut.js", "img/icon-192.png", "manifest.webmanifest",
+const FILES = ["offline", "privacy", "offline.js", "i18n.js", "feedback.js", "style.css", "app.js", "cut.js", "img/icon-192.png", "manifest.webmanifest",
   "vendor/ort/ort.all.min.mjs", "vendor/ort/ort.wasm.min.mjs", "vendor/ort/ort-wasm-simd-threaded.mjs", "vendor/ort/ort-wasm-simd-threaded.jsep.mjs"].map(at);
 
 self.addEventListener("install", (e) => {
@@ -38,11 +38,14 @@ self.addEventListener("fetch", (e) => {
   if (req.method === "POST" && new URL(req.url).pathname === "/share") { e.respondWith(takeShare(req)); return; }
   if (req.method !== "GET") return;
   if (req.mode === "navigate") {
-    const page = !/\/(offline|privacy|404)(\.html)?$/.test(new URL(req.url).pathname);
+    const path = new URL(req.url).pathname;
+    const page = !/\/(offline|privacy|404)(\.html)?$/.test(path);
+    // the privacy page is kept too, so it opens offline for someone who has the app (U-RC25)
+    const kept = page ? SHELL : /\/privacy(\.html)?$/.test(path) ? at("privacy") : OFFLINE;
     e.respondWith(
       fetch(req)
         .then((res) => (page ? keep(SHELL, res) : res))
-        .catch(() => (page ? caches.match(SHELL) : Promise.resolve(null)).then((r) => r || caches.match(OFFLINE)).then((r) => r || Response.error())),
+        .catch(() => caches.match(kept).then((r) => r || caches.match(OFFLINE)).then((r) => r || Response.error())),
     );
     return;
   }

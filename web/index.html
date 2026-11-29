@@ -20,17 +20,21 @@
   <div class="col">
     <div class="brand"><img src="/img/icon-192.png" alt="" class="logo"><h1>Recorte</h1></div>
     <p class="lead">Take the background out of a photo, right here on this device. Your photos are never uploaded.</p>
+    <div id="resume" class="note" hidden>
+      <p id="resumeText"></p>
+      <div class="rowEnd"><button id="resumeDrop" type="button" class="btn ghost">Start over</button><button id="resumeGo" type="button" class="btn primary">Go on</button></div>
+    </div>
     <label id="pickBtn" class="btn primary big wide pick" tabindex="0" role="button">Choose photos<input id="pick" type="file" accept="image/*" multiple hidden></label>
-    <p class="small hint center" id="dropHint">Or drop photos here, or paste one.</p>
+    <p class="small hint center fineOnly" id="dropHint">Or drop photos here, or paste one.</p>
     <div id="modelNote" class="note">
       <p id="modelText">The first time, Recorte downloads its cutting tool (about 115 MB, once). After that it works without internet.</p>
-      <button id="modelDrop" type="button" class="btn link" hidden>Remove the downloaded tool</button>
     </div>
     <ul class="points small">
       <li>Full size, no watermark, no account.</li>
       <li>Fix the edges with your finger.</li>
       <li>Put a colour, a blur or another photo behind.</li>
     </ul>
+    <button id="modelDrop" type="button" class="btn link small" hidden>Remove the downloaded tool</button>
     <p class="small foot">Free, no account, no ads · Open source · <a href="https://github.com/kleiders3010/recorte">GitHub</a> · <a href="/privacy">Privacy</a> · <a href="#" class="fbOpen">Send feedback</a></p>
   </div>
 </section>
@@ -39,14 +43,18 @@
 <section id="work" class="page" hidden>
   <header class="bar">
     <button id="workBack" type="button" class="btn link">Back</button>
-    <b id="workHead" aria-live="polite"></b>
-    <button id="saveBtn" type="button" class="btn primary">Save</button>
+    <b id="workHead"></b>
+    <span class="barEnd"><button id="shareBtn" type="button" class="btn ghost" aria-label="Share" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1z" fill="currentColor"/></svg><span class="lbl">Share</span></button><button id="saveBtn" type="button" class="btn primary">Save</button></span>
   </header>
+  <p id="sr" class="srOnly" role="status" aria-live="polite"></p>
   <div id="stage" class="stage">
-    <canvas id="view" aria-label="The photo with its background removed" role="img"></canvas>
+    <canvas id="view" aria-label="The photo" role="img"></canvas>
+    <button id="fitBtn" type="button" class="chip fitBtn" hidden>Fit</button>
+    <p id="doneHint" class="stageHint" hidden>Edges not right? Fix them with Bring back and Erase.</p>
     <div id="busy" class="busy" hidden>
       <div class="spinner" aria-hidden="true"></div>
       <p id="busyText" aria-live="polite">Cutting out…</p>
+      <p class="small">Stay on this screen until it's done.</p>
       <button id="busyCancel" type="button" class="btn ghost">Cancel</button>
     </div>
     <div id="failBox" class="busy" hidden>
@@ -60,24 +68,23 @@
       <span id="bgLabel" class="rowLabel">Background</span>
       <button type="button" class="chip" data-bg="none" aria-pressed="true">None</button>
       <button type="button" class="chip" data-bg="white" aria-pressed="false">White</button>
-      <label class="chip colorChip" id="colorChip"><span>Colour</span><input id="bgColor" type="color" value="#4338ca" aria-label="Background colour"></label>
+      <label class="chip colorChip" id="colorChip" role="button" aria-pressed="false"><span>Colour</span><input id="bgColor" type="color" value="#4338ca" aria-label="Background colour"></label>
       <button type="button" class="chip" data-bg="blur" aria-pressed="false">Blur</button>
       <label class="chip" id="photoChip" tabindex="0" role="button">Photo…<input id="bgPhoto" type="file" accept="image/*" hidden></label>
     </div>
     <div class="row" role="group" aria-labelledby="fixLabel">
       <span id="fixLabel" class="rowLabel">Fix edges</span>
-      <button type="button" class="chip" data-brush="keep" aria-pressed="false">Keep brush</button>
-      <button type="button" class="chip" data-brush="erase" aria-pressed="false">Erase brush</button>
+      <button type="button" class="chip" data-brush="keep" aria-pressed="false"><i class="dot keepDot" aria-hidden="true"></i>Bring back</button>
+      <button type="button" class="chip" data-brush="erase" aria-pressed="false"><i class="dot eraseDot" aria-hidden="true"></i>Erase</button>
       <label class="size" id="sizeWrap" hidden><span>Size</span><input id="brushSize" type="range" min="4" max="120" value="30" aria-label="Brush size"></label>
       <button id="undoBtn" type="button" class="chip" disabled>Undo</button>
       <button id="holdBtn" type="button" class="chip">Hold to see the original</button>
     </div>
-    <p id="brushHint" class="small hint" hidden>Paint over the parts to keep or to erase. Two fingers move and zoom.</p>
+    <p id="brushHint" class="small hint" hidden>Paint over what the cut took away to bring it back, or over what is left to erase it. Two fingers move and zoom.</p>
     <div class="row actions">
-      <button id="shareBtn" type="button" class="btn ghost" hidden>Share</button>
+      <label class="btn ghost" tabindex="0" role="button">Add photos<input id="pickMore" type="file" accept="image/*" multiple hidden></label>
       <button id="saveAll" type="button" class="btn ghost" hidden>Save all</button>
       <button id="removeBtn" type="button" class="btn link danger-text">Remove this photo</button>
-      <label class="btn link" tabindex="0" role="button">Add photos<input id="pickMore" type="file" accept="image/*" multiple hidden></label>
     </div>
   </div>
 </section>
@@ -85,12 +92,19 @@
 <!-- Getting the cutting tool -->
 <div id="dlSheet" class="sheet" hidden>
   <div class="box" role="dialog" aria-modal="true" aria-labelledby="dlHead">
-    <h2 id="dlHead">Getting the cutting tool</h2>
-    <p id="dlWhy" class="small">Recorte keeps it on this device, so next time it starts at once, even with no internet.</p>
-    <progress id="dlBar" max="1" value="0"></progress>
-    <p id="dlText" aria-live="polite">Starting…</p>
-    <p class="small">Keep this page open until it finishes.</p>
-    <div class="rowEnd"><button id="dlCancel" type="button" class="btn ghost">Cancel</button></div>
+    <h2 id="dlHead">Get the cutting tool?</h2>
+    <div id="dlAsk">
+      <p id="dlAskText"></p>
+      <p id="dlWarn" class="warn" hidden></p>
+      <p class="small">Recorte keeps it on this device, so next time it starts at once, even with no internet.</p>
+      <div class="rowEnd"><button id="dlLater" type="button" class="btn ghost">Not now</button><button id="dlGo" type="button" class="btn primary">Download</button></div>
+    </div>
+    <div id="dlRun" hidden>
+      <progress id="dlBar" max="1" value="0"></progress>
+      <p id="dlText" aria-live="polite">Starting…</p>
+      <p class="small">Keep Recorte open until it finishes. If you leave, it goes on from where it stopped.</p>
+      <div class="rowEnd"><button id="dlCancel" type="button" class="btn ghost">Cancel</button></div>
+    </div>
   </div>
 </div>
 

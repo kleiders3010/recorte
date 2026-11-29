@@ -30,6 +30,8 @@ with sync_playwright() as p:
     ctx = b.new_context(locale="en-US", accept_downloads=True, viewport={"width": 1000, "height": 800})
     pg = ctx.new_page()
     pg.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+    parts_asked = []
+    pg.on("request", lambda r: parts_asked.append(r.url) if "/parts/" in r.url and "manifest" not in r.url else None)
     pg.goto(f"{BASE}/?ep=cpu")
     check(pg.evaluate("crossOriginIsolated"), "the page is cross-origin isolated (several threads for the model)")
     pg.wait_for_function("() => /about 1\\d\\d MB/.test(document.getElementById('modelText').textContent)", timeout=10000)
@@ -44,6 +46,11 @@ with sync_playwright() as p:
     pg.wait_for_selector("#dlSheet:not([hidden])", timeout=10000)
     check(True, "the download sheet shows")
     check(pg.evaluate("document.activeElement && document.getElementById('dlSheet').contains(document.activeElement)"), "focus is in the download sheet")
+    # U-RC1 / APP-RULES 253: it asks first, with the size, and nothing is fetched before Download
+    pg.wait_for_timeout(800)
+    check(pg.is_visible("#dlAsk") and "MB" in pg.inner_text("#dlAskText") and not parts_asked,
+          f"it asks before downloading, with the size ({pg.inner_text('#dlAskText')!r}; {len(parts_asked)} parts fetched)")
+    pg.click("#dlGo")
     pg.wait_for_function("() => document.getElementById('dlBar').value > 0", timeout=60000)
     check(True, "the download shows progress: " + pg.inner_text("#dlText"))
     pg.wait_for_function("() => __R.cur && __R.cur.state === 'done'", timeout=240000)

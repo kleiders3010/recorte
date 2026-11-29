@@ -36,6 +36,9 @@ function toast(text, act) {
     b.onclick = () => { d.hidden = true; act.run(); };
     d.append(" ", b);
   }
+  // on the work screen it sits above the tools, so it never covers their buttons (U-RC21)
+  const tools = document.querySelector("#work:not([hidden]) .tools");
+  d.style.bottom = tools ? `${tools.getBoundingClientRect().height + 10}px` : "";
   d.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { d.hidden = true; }, Math.max(5000, text.length * 70) + (act ? 3000 : 0));
@@ -60,12 +63,22 @@ function openSheet(el, onEsc) {
   return () => { el.hidden = true; el.removeEventListener("keydown", key); back?.focus?.(); };
 }
 
-let lock = null;
+// the browser lets the screen lock go when the app is hidden; it is asked for again on return (U-RC15)
+let lock = null, awake = false;
 async function keepAwake(on) {
+  awake = on;
   try {
-    if (on && !lock && navigator.wakeLock) lock = await navigator.wakeLock.request("screen");
+    if (on && !lock && navigator.wakeLock) { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => { lock = null; }); }
     if (!on && lock) { await lock.release(); lock = null; }
   } catch {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && awake) keepAwake(true); });
+
+// screen readers: a live region that really speaks (an aria-label change doesn't, U-RC12)
+function say(text) {
+  const r = $("#sr");
+  r.textContent = "";
+  setTimeout(() => { r.textContent = text; }, 50);
 }
 
 const mb = (n) => Math.round(n / 1e6);
@@ -104,9 +117,27 @@ async function showToolNote() {
     ? t("The cutting tool is on this device: Recorte works without internet.")
     : t("The first time, Recorte downloads its cutting tool (about {mb} MB, once). After that it works without internet.", { mb: mb(size) || 115 });
   $("#modelDrop").hidden = !kept;
-  $("#modelDrop").textContent = t("Remove the downloaded tool ({mb} MB)", { mb: mb(size) });
+  $("#modelDrop").textContent = t("Remove the downloaded tool ({mb} MB)", { mb: mb(await keptSize()) || mb(size) });
+  dropArmed = 0;
 }
+// everything kept in the tool's storage (also another version's parts), for the remove button
+async function keptSize() {
+  const m = await getManifest();
+  if (!m) return 0;
+  const c = await caches.open(MODEL_CACHE), keys = new Set((await c.keys()).map((r) => r.url));
+  let n = 0;
+  for (const f of Object.values(m.files)) for (const p of f.parts) if (keys.has(new URL(`/parts/${p.f}?h=${p.h.slice(0, 12)}`, location.href).href)) n += p.n;
+  return n;
+}
+// asks once before deleting (U-RC16): the first tap says what happens, the second removes
+let dropArmed = 0;
 $("#modelDrop").onclick = async () => {
+  if (Date.now() - dropArmed > 6000) {
+    dropArmed = Date.now();
+    $("#modelDrop").textContent = t("Tap again to remove it. Recorte downloads it again next time ({mb} MB).", { mb: mb(await toolSize()) });
+    return;
+  }
+  dropArmed = 0;
   if (S.worker) { S.worker.terminate(); S.worker = null; S.ready = null; }
   await caches.delete(MODEL_CACHE);
   toast(t("Removed. Recorte downloads it again the next time you cut a photo."));
@@ -123,8 +154,42 @@ const ERR = {
   other: () => t("Something went wrong. Try again."),
 };
 
-// starts the worker and waits until the model is loaded; shows the download sheet when parts must come from the net
-function startTool() {
+const cancelled = () => Object.assign(new Error("cancelled"), { code: "cancelled" });
+
+// before any download: what it is, how big, and a warning on mobile data or low space; nothing starts until Download
+// (APP-RULES 253; U-RC1, U-RC6). Resolves true for Download, false for Not now / Back / Esc.
+async function askDownload(size, why) {
+  const anyKept = (await keptSize().catch(() => 0)) > 0;
+  $("#dlHead").textContent = t("Get the cutting tool?");
+  $("#dlAskText").textContent = why === "gpu"
+    ? t("This device's graphics chip couldn't run the cutting tool. Recorte needs the version for the processor: {mb} MB, once.", { mb: mb(size) })
+    : anyKept
+      ? t("A newer cutting tool is ready: {mb} MB, once.", { mb: mb(size) })
+      : t("To cut out photos, Recorte needs its cutting tool: {mb} MB, once.", { mb: mb(size) });
+  const warn = [];
+  const c = navigator.connection;
+  if (c && (c.type === "cellular" || c.saveData)) warn.push(t("You're on mobile data: this can use a lot of it."));
+  try {
+    const e = await navigator.storage?.estimate?.();
+    if (e?.quota && e.quota - e.usage < size * 1.1) warn.push(t("This device seems to have only {free} MB free for it.", { free: mb(e.quota - e.usage) }));
+  } catch {}
+  $("#dlWarn").textContent = warn.join(" ");
+  $("#dlWarn").hidden = !warn.length;
+  $("#dlAsk").hidden = false;
+  $("#dlRun").hidden = true;
+  return new Promise((ok) => {
+    let close = null;
+    const done = (yes) => { S.ask = null; close(); ok(yes); };
+    S.ask = () => done(false); // Back while asking
+    close = openSheet($("#dlSheet"), () => done(false));
+    $("#dlGo").onclick = () => done(true);
+    $("#dlLater").onclick = () => done(false);
+  });
+}
+
+// starts the worker and waits until the model is loaded; asks first and shows the download sheet when parts must
+// come from the net
+function startTool(why) {
   if (S.ready) return Promise.resolve(S.ready);
   if (S.starting) return S.starting;
   S.starting = (async () => {
@@ -132,6 +197,11 @@ function startTool() {
     const kept = await toolKept().catch(() => false);
     let close = null;
     if (!kept) {
+      if (!(await askDownload(await toolSize(), why || S.why))) { S.starting = null; throw cancelled(); }
+      S.why = null;
+      $("#dlHead").textContent = t("Getting the cutting tool");
+      $("#dlAsk").hidden = true;
+      $("#dlRun").hidden = false;
       $("#dlBar").value = 0;
       $("#dlText").textContent = t("Starting…");
       close = openSheet($("#dlSheet"), () => $("#dlCancel").click());
@@ -141,7 +211,9 @@ function startTool() {
     S.worker = w;
     try {
       return await new Promise((ok, no) => {
-        $("#dlCancel").onclick = () => no(Object.assign(new Error("cancelled"), { code: "cancelled" }));
+        // Cancel, Back while downloading (U-RC5) and leaving the photos all stop it the same way
+        S.stopStart = () => no(cancelled());
+        $("#dlCancel").onclick = () => no(cancelled());
         w.onerror = (e) => { e.preventDefault?.(); no(Object.assign(new Error(e.message || "worker"), { code: "memory" })); };
         w.onmessage = (e) => {
           const d = e.data;
@@ -156,29 +228,41 @@ function startTool() {
         S.ready = d;
         w.onmessage = onWorker;
         w.onerror = (e) => { e.preventDefault?.(); workerDied("memory"); };
+        // ask the browser to keep the tool when space runs low (U-RC6)
+        navigator.storage?.persist?.().catch(() => {});
         showToolNote();
         return d;
       });
     } catch (e) {
       w.terminate();
-      S.worker = null;
+      if (S.worker === w) S.worker = null;
       if (e.code === "gpu") {
-        // the graphics chip couldn't take it: the processor's version from now on
-        safeSet("recorte.cpu", "1");
-        gpuP = null;
+        // the graphics chip couldn't take it: the processor's version from now on, the chip's parts let go (U-RC4)
+        await useCpu();
         close?.();
         close = null;
         S.starting = null;
-        return startTool();
+        return startTool("gpu");
       }
       throw e;
     } finally {
+      S.stopStart = null;
       close?.();
       S.starting = null;
       if (!S.job) keepAwake(false);
     }
   })();
   return S.starting;
+}
+
+// from now on the processor's version; the graphics chip's parts are deleted so they don't take room (U-RC4)
+async function useCpu() {
+  safeSet("recorte.cpu", "1");
+  gpuP = null;
+  try {
+    const m = await getManifest(), c = await caches.open(MODEL_CACHE);
+    for (const f of ["jsep", "m768"]) for (const p of m?.files[f]?.parts || []) await c.delete(new URL(`/parts/${p.f}?h=${p.h.slice(0, 12)}`, location.href).href);
+  } catch {}
 }
 
 // ---------- photos ----------
@@ -201,6 +285,7 @@ async function addFiles(list) {
   showWork();
   if (!S.cur || !S.items.includes(S.cur)) select(added[0]);
   else drawStrip();
+  saveSession();
   processNext();
 }
 
@@ -223,6 +308,7 @@ function leaveWork(fromPop) {
     return;
   }
   leaveArmed = 0;
+  dropSession();
   if (S.job) cancelJob();
   for (const i of S.items) { URL.revokeObjectURL(i.thumb); i.bmp?.close?.(); }
   S.items = [];
@@ -233,7 +319,16 @@ function leaveWork(fromPop) {
   $("#pickBtn").focus();
 }
 $("#workBack").onclick = () => leaveWork(false);
-addEventListener("popstate", () => { if (!$("#work").hidden) leaveWork(true); });
+addEventListener("popstate", () => {
+  // Back with the download sheet open is its Cancel / Not now, and the photos stay (U-RC5, APP-RULES 170)
+  if (!$("#dlSheet").hidden) {
+    history.pushState({ p: "work" }, "");
+    if (S.ask) S.ask();
+    else $("#dlCancel").click();
+    return;
+  }
+  if (!$("#work").hidden) leaveWork(true);
+});
 addEventListener("beforeunload", (e) => { if (unsaved().length || S.starting) { e.preventDefault(); e.returnValue = ""; } });
 
 const pickers = ["#pick", "#pickMore"];
@@ -319,6 +414,7 @@ function processNext() {
       g.imageSmoothingQuality = "high";
       g.drawImage(bmp, 0, 0, N, N);
       px = g.getImageData(0, 0, N, N).data;
+      it.tiny = tinyOf(bmp);
       if (fresh) release(it);
     } catch {
       S.job = null;
@@ -352,7 +448,20 @@ function onWorker(e) {
     it.ms = d.ms;
     S.lastMs = d.ms;
     safeSet("recorte.ms", String(d.ms));
-    if (it === S.cur) { it.full = it.blur = null; announce(t("Background removed.")); }
+    makeThumb(it, it.tiny);
+    it.tiny = null;
+    // almost nothing kept: say what to do next instead of an empty checkerboard (U-RC10)
+    let kept = 0;
+    for (let i = 0; i < N * N; i++) if (d.a[i] > 128) kept++;
+    it.empty = kept / (N * N) < 0.01;
+    if (it === S.cur) {
+      it.full = it.blur = null;
+      if (it.empty) {
+        toast(t("Nothing clear to keep was found. Paint over what you want with Bring back."));
+        if (S.brush !== "keep") setBrush("keep");
+      } else announce(t("Background removed."));
+    }
+    saveSession();
   } else if (d.t === "error") {
     if (S.ready?.gpu) return gpuFailed(it);
     it.state = "fail";
@@ -364,12 +473,12 @@ function onWorker(e) {
   processNext();
 }
 
-function gpuFailed(it) {
-  safeSet("recorte.cpu", "1");
-  gpuP = null;
+async function gpuFailed(it) {
   S.worker?.terminate();
   S.worker = null;
   S.ready = null;
+  await useCpu();
+  S.why = "gpu"; // the ask before the next download says why (U-RC4)
   it.state = "wait";
   processNext();
 }
@@ -393,6 +502,8 @@ function workerDied(code) {
 function cancelJob() {
   const it = S.job?.it;
   S.job = null;
+  S.stopStart?.(); // a download in progress stops too, and its sheet closes (U-RC5)
+  S.ask?.();
   if (S.worker) { S.worker.terminate(); S.worker = null; S.ready = null; }
   for (const i of S.items) if (i.state === "wait" || i.state === "cut") i.state = "stopped";
   keepAwake(false);
@@ -413,17 +524,33 @@ function updateBusy() {
   const busy = st === "wait" || st === "cut";
   $("#busy").hidden = !busy;
   if (busy) {
+    // the estimate is the cut itself; getting the tool ready first is said as such, and the seconds so far count up
+    // (U-RC9)
     const secs = S.lastMs ? Math.max(2, Math.round(S.lastMs / 1000)) : 0;
+    const job = S.job?.it === it ? S.job : null;
+    const so = job?.t0 ? Math.round((Date.now() - job.t0) / 1000) : 0;
     $("#busyText").textContent = st === "wait" && S.job
       ? t("Waiting for the photo before it…")
-      : secs ? t("Cutting out… about {n} seconds", { n: secs }) : t("Cutting out… the first one can take up to a minute.");
+      : !job?.t0 ? t("Getting ready…")
+        : secs ? t("Cutting out… {s} s (usually about {n} s)", { s: so, n: secs }) : t("Cutting out… {s} s (the first one can take up to a minute)", { s: so });
   }
+  clearTimeout(S.tick);
+  if (busy && S.job?.t0) S.tick = setTimeout(updateBusy, 1000);
   $("#failBox").hidden = !(st === "fail" || st === "stopped");
   if (st === "fail") $("#failText").textContent = it.err;
   if (st === "stopped") $("#failText").textContent = t("Stopped before this photo was cut out.");
   const done = st === "done";
-  for (const b of document.querySelectorAll(".tools .chip, #saveBtn, #shareBtn")) if (b.id !== "undoBtn") b.disabled = !done;
+  for (const b of document.querySelectorAll(".tools .chip, #saveBtn, #shareBtn")) if (b.id !== "undoBtn") b.disabled = !done || saving;
   $("#bgColor").disabled = $("#bgPhoto").disabled = !done;
+  $("#colorChip").classList.toggle("off", !done);
+  $("#photoChip").classList.toggle("off", !done);
+  $("#saveAll").disabled = saving;
+  $("#doneHint").hidden = !done || !!S.brush || S.brushUsed || it.empty || S.holding || S.view.z > 1;
+  if (it) {
+    $("#view").setAttribute("aria-label", S.holding ? t("{name}: the original photo", { name: it.name })
+      : done ? t("{name}: background removed", { name: it.name })
+        : busy ? t("{name}: being cut out", { name: it.name }) : t("{name}: not cut out", { name: it.name }));
+  }
   $("#undoBtn").disabled = !done || !it.strokes.length;
   $("#shareBtn").hidden = !canShareFiles();
   $("#saveAll").hidden = S.items.filter((i) => i.state === "done").length < 2;
@@ -431,9 +558,96 @@ function updateBusy() {
   $("#workHead").textContent = n > 1 ? t("Photo {n} of {m}", { n: i, m: n }) : it?.name || "";
 }
 
-function announce(text) {
-  $("#workHead").setAttribute("aria-label", text);
-  setTimeout(() => $("#workHead").removeAttribute("aria-label"), 1500);
+const announce = say;
+
+// the strip shows the cut-out once it is done, a small copy (light on memory: no full-size decode, U-RC18)
+function tinyOf(src) {
+  const k = 128 / Math.max(src.width, src.height);
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(src.width * k));
+  c.height = Math.max(1, Math.round(src.height * k));
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+function makeThumb(it, tiny) {
+  if (!tiny || !it.small) return;
+  const c = document.createElement("canvas");
+  c.width = tiny.width;
+  c.height = tiny.height;
+  const g = c.getContext("2d");
+  g.drawImage(tiny, 0, 0);
+  g.globalCompositeOperation = "destination-in";
+  g.drawImage(it.small, 0, 0, c.width, c.height);
+  it.cutThumb = c.toDataURL("image/png");
+}
+
+// ---------- the open photos are kept on this device until the person leaves them on purpose (U-RC3) ----------
+// Android may close the page while the gallery or another app is in front; coming back offers to go on.
+function idb(mode, fn) {
+  return new Promise((ok, no) => {
+    const r = indexedDB.open("recorte", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("s");
+    r.onerror = () => no(r.error);
+    r.onsuccess = () => {
+      const db = r.result, tx = db.transaction("s", mode), q = fn(tx.objectStore("s"));
+      tx.oncomplete = () => { db.close(); ok(q?.result); };
+      tx.onerror = tx.onabort = () => { db.close(); no(tx.error); };
+    };
+  });
+}
+let saveT = 0;
+function saveSession() {
+  clearTimeout(saveT);
+  saveT = setTimeout(writeSession, 400);
+}
+async function writeSession() {
+  try {
+    if (!S.items.length) { await idb("readwrite", (s) => s.delete("session")); return; }
+    const items = [];
+    for (const it of S.items) {
+      if (it.state === "done" && it.small && !it.maskBlob) it.maskBlob = await new Promise((ok) => it.small.toBlob(ok, "image/png"));
+      const bg = it.bg.k === "photo" ? { k: "photo", file: it.bg.file } : { k: it.bg.k, c: it.bg.c };
+      items.push({ name: it.name, file: it.file, mask: it.state === "done" ? it.maskBlob || null : null, strokes: it.strokes, bg, saved: it.saved, cutThumb: it.cutThumb || null });
+    }
+    await idb("readwrite", (s) => s.put({ items, cur: S.items.indexOf(S.cur), at: Date.now() }, "session"));
+  } catch {}
+}
+const dropSession = () => { clearTimeout(saveT); idb("readwrite", (s) => s.delete("session")).catch(() => {}); };
+
+async function offerResume() {
+  let ses = null;
+  try { ses = await idb("readonly", (s) => s.get("session")); } catch {}
+  if (!ses?.items?.length || !$("#work").hidden || S.items.length) return;
+  $("#resumeText").textContent = t("{n} photos from last time are still here.", { n: ses.items.length });
+  $("#resume").hidden = false;
+  $("#resumeGo").onclick = () => resume(ses);
+  $("#resumeDrop").onclick = () => { $("#resume").hidden = true; dropSession(); $("#pickBtn").focus(); };
+}
+async function resume(ses) {
+  $("#resume").hidden = true;
+  const added = [];
+  for (const x of ses.items) {
+    const it = { id: S.nextId++, file: x.file, name: x.name, state: "wait", strokes: x.strokes || [], bg: { k: "none" }, saved: !!x.saved, thumb: URL.createObjectURL(x.file), cutThumb: x.cutThumb || null };
+    if (x.bg?.k === "photo") {
+      try { it.bg = { k: "photo", file: x.bg.file, img: await createImageBitmap(x.bg.file, { imageOrientation: "from-image" }) }; } catch {}
+    } else if (x.bg) it.bg = x.bg;
+    if (x.mask) {
+      try {
+        const b = await createImageBitmap(x.mask);
+        const c = document.createElement("canvas");
+        c.width = b.width;
+        c.height = b.height;
+        c.getContext("2d").drawImage(b, 0, 0);
+        b.close();
+        Object.assign(it, { small: c, maskBlob: x.mask, state: "done" });
+      } catch {}
+    }
+    S.items.push(it);
+    added.push(it);
+  }
+  showWork();
+  select(added[Math.min(Math.max(0, ses.cur), added.length - 1)]);
+  processNext();
 }
 
 const LABEL = { wait: "Waiting", cut: "Cutting…", done: "Done", fail: "Didn't work", stopped: "Stopped" };
@@ -448,7 +662,7 @@ function drawStrip() {
     const label = it.saved ? t("Saved") : t(LABEL[it.state]);
     b.setAttribute("aria-label", `${it.name}: ${label}`);
     const img = document.createElement("img");
-    img.src = it.thumb;
+    img.src = it.state === "done" && it.cutThumb ? it.cutThumb : it.thumb;
     img.alt = "";
     img.width = img.height = 64;
     const st = document.createElement("span");
@@ -491,12 +705,17 @@ $("#removeBtn").onclick = () => {
   if (!it) return;
   const k = S.items.indexOf(it);
   if (S.job?.it === it) cancelJob();
-  if (S.items.length === 1) {
-    dropItem(it);
-    return;
-  }
+  // the last photo too gets Undo (U-RC2): the screen goes home, Undo brings the photo and its work back
   dropItem(it);
-  toast(t("Photo removed"), { label: t("Undo"), run: () => { S.items.splice(k, 0, it); if (it.state === "cut" || it.state === "stopped") it.state = "wait"; select(it); processNext(); } });
+  toast(t("Photo removed"), { label: t("Undo"), run: () => {
+    S.items.splice(Math.min(k, S.items.length), 0, it);
+    if (it.state === "cut" || it.state === "stopped") it.state = "wait";
+    showWork();
+    select(it);
+    saveSession();
+    processNext();
+  } });
+  saveSession();
 };
 
 // ---------- drawing ----------
@@ -626,6 +845,7 @@ function render() {
     const g = view.getContext("2d");
     if (!it || !it.bmp || $("#work").hidden) { g.clearRect(0, 0, view.width, view.height); return; }
     const { cw, ch, s, dx, dy, dpr } = geom();
+    $("#fitBtn").hidden = !(S.view.z > 1);
     if (view.width !== cw || view.height !== ch) { view.width = cw; view.height = ch; }
     if (tmp.width !== cw || tmp.height !== ch) { tmp.width = cw; tmp.height = ch; }
     g.clearRect(0, 0, cw, ch);
@@ -662,18 +882,21 @@ function setBg(bg) {
   syncTools();
   render();
   drawStrip();
+  saveSession();
   const others = S.items.filter((i) => i !== it && i.bg !== bg);
-  if (others.length) toast(t("Background changed for this photo."), { label: t("Use it for all"), run: () => { for (const i of S.items) { i.bg = bg; i.saved = false; } drawStrip(); render(); } });
+  if (others.length) toast(t("Background changed for this photo."), { label: t("Use it for all"), run: () => { for (const i of S.items) { i.bg = bg; i.saved = false; } drawStrip(); render(); saveSession(); } });
 }
 for (const b of document.querySelectorAll("[data-bg]")) b.onclick = () => setBg({ k: b.dataset.bg });
 $("#bgColor").addEventListener("input", (e) => { if (S.cur) { S.cur.bg = { k: "color", c: e.target.value }; S.cur.saved = false; syncTools(); render(); } });
 $("#bgColor").addEventListener("change", (e) => setBg({ k: "color", c: e.target.value }));
+// a tap on Colour uses the colour shown at once (picking the same one again fires no change, U-RC20)
+$("#bgColor").addEventListener("click", (e) => { if (S.cur && S.cur.bg.k !== "color") setBg({ k: "color", c: e.target.value }); });
 $("#bgPhoto").addEventListener("change", async (e) => {
   const f = e.target.files[0];
   e.target.value = "";
   if (!f) return;
   try {
-    setBg({ k: "photo", img: await createImageBitmap(f, { imageOrientation: "from-image" }) });
+    setBg({ k: "photo", file: f, img: await createImageBitmap(f, { imageOrientation: "from-image" }) });
   } catch {
     toast(t("{name} couldn't be opened: this browser can't read that kind of picture. Save it as JPG or PNG and try again.", { name: f.name }));
   }
@@ -682,9 +905,11 @@ $("#bgPhoto").addEventListener("change", async (e) => {
 // ---------- brush, zoom, compare ----------
 function setBrush(mode) {
   S.brush = S.brush === mode ? null : mode;
+  if (S.brush) S.brushUsed = true;
   for (const b of document.querySelectorAll("[data-brush]")) b.setAttribute("aria-pressed", String(S.brush === b.dataset.brush));
   $("#sizeWrap").hidden = $("#brushHint").hidden = !S.brush;
   $("#stage").classList.toggle("brush", !!S.brush);
+  updateBusy();
   render();
 }
 for (const b of document.querySelectorAll("[data-brush]")) b.onclick = () => setBrush(b.dataset.brush);
@@ -696,9 +921,22 @@ function toImage(e) {
   const r = view.getBoundingClientRect(), { dpr, s, dx, dy } = geom();
   return [((e.clientX - r.left) * dpr - dx) / s, ((e.clientY - r.top) * dpr - dy) / s];
 }
+// double tap (no brush on) zooms in there, or back to the whole photo (U-RC17)
+let lastTap = null;
+function doubleTap(e) {
+  const now = Date.now(), at = [e.clientX, e.clientY];
+  const hit = lastTap && now - lastTap.t < 320 && Math.hypot(at[0] - lastTap.at[0], at[1] - lastTap.at[1]) < 30;
+  lastTap = hit ? null : { t: now, at };
+  if (!hit) return false;
+  if (S.view.z > 1) { S.view = { z: 1, x: 0, y: 0 }; render(); }
+  else zoomAt({ ...S.view }, 2.5, e.clientX, e.clientY);
+  return true;
+}
+$("#fitBtn").onclick = () => { S.view = { z: 1, x: 0, y: 0 }; render(); };
 stage.addEventListener("pointerdown", (e) => {
   const it = S.cur;
-  if (!it || it.state !== "done" || e.target.closest(".busy")) return;
+  if (!it || it.state !== "done" || e.target.closest(".busy, .fitBtn")) return;
+  if (!S.brush && e.isPrimary && doubleTap(e)) return;
   stage.setPointerCapture(e.pointerId);
   pts.set(e.pointerId, [e.clientX, e.clientY]);
   if (pts.size === 2) {
@@ -744,6 +982,7 @@ function endStroke() {
   it.saved = false;
   it.blur = null;
   stroke = null;
+  saveSession();
   updateBusy();
   drawStrip();
   render();
@@ -784,10 +1023,11 @@ $("#undoBtn").onclick = () => {
   it.strokes.pop();
   it.full = it.blur = null;
   it.saved = false;
+  saveSession();
   updateBusy();
   render();
 };
-const hold = (on) => { S.holding = on; $("#holdBtn").setAttribute("aria-pressed", String(on)); render(); };
+const hold = (on) => { S.holding = on; $("#holdBtn").setAttribute("aria-pressed", String(on)); updateBusy(); render(); };
 $("#holdBtn").addEventListener("pointerdown", () => hold(true));
 for (const ev of ["pointerup", "pointerleave", "pointercancel"]) $("#holdBtn").addEventListener(ev, () => S.holding && hold(false));
 $("#holdBtn").addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); hold(true); } });
@@ -808,6 +1048,7 @@ async function outFile(it) {
   const png = it.bg.k === "none";
   const blob = await new Promise((ok) => c.toBlob(ok, png ? "image/png" : "image/jpeg", 0.92));
   if (fresh) release(it);
+  if (!blob) throw Object.assign(new Error("toBlob"), { code: "memory" }); // the browser couldn't make it (memory)
   const name = `${it.name} ${png ? t("(no background)") : t("(new background)")}.${png ? "png" : "jpg"}`;
   return new File([blob], name, { type: blob.type });
 }
@@ -836,30 +1077,58 @@ async function share(files) {
   }
 }
 
-$("#saveBtn").onclick = async () => {
+// a save shows it is working, can't run twice, and says when the phone ran out of memory (U-RC7)
+let saving = false;
+async function busySave(btn, work) {
+  if (saving) return;
+  saving = true;
+  const kids = [...btn.childNodes]; // the Share button holds an icon too
+  btn.disabled = true;
+  btn.replaceChildren(t("Saving…"));
+  try {
+    await work();
+  } catch (e) {
+    if (e?.name !== "AbortError") toast(t("Couldn't make the picture: this device ran out of memory. Close other apps and try again."));
+  } finally {
+    saving = false;
+    btn.replaceChildren(...kids);
+    updateBusy();
+  }
+}
+$("#saveBtn").onclick = () => busySave($("#saveBtn"), async () => {
   const it = S.cur;
   if (!it || it.state !== "done") return;
   const f = await outFile(it);
   download(f);
   it.saved = true;
   drawStrip();
+  saveSession();
   toast(t("Saved in your Downloads: {name}", { name: f.name }), canShareFiles() ? { label: t("Share"), run: () => share([f]) } : null);
-};
-$("#shareBtn").onclick = async () => {
+});
+$("#shareBtn").onclick = () => busySave($("#shareBtn"), async () => {
   const it = S.cur;
   if (!it || it.state !== "done") return;
-  if (await share([await outFile(it)])) { it.saved = true; drawStrip(); }
-};
-$("#saveAll").onclick = async () => {
+  if (await share([await outFile(it)])) { it.saved = true; drawStrip(); saveSession(); }
+});
+// several: on a phone one share with every file (a browser may block a row of downloads after the first, U-RC8);
+// elsewhere downloads one after another, and the message says to allow them if the browser asks
+$("#saveAll").onclick = () => busySave($("#saveAll"), async () => {
   const done = S.items.filter((i) => i.state === "done");
-  for (const it of done) {
-    download(await outFile(it));
-    it.saved = true;
+  const files = [];
+  for (const it of done) files.push(await outFile(it));
+  if (canShareFiles() && matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files })) {
+    if (await share(files)) { for (const it of done) it.saved = true; drawStrip(); saveSession(); }
+    return;
+  }
+  for (const f of files) {
+    download(f);
     await new Promise((r) => setTimeout(r, 350));
   }
+  for (const it of done) it.saved = true;
   drawStrip();
-  toast(t("Saved {n} photos in your Downloads", { n: done.length }));
-};
+  saveSession();
+  toast(t("Saved {n} photos in your Downloads. If your browser asks about saving several files, allow it.", { n: done.length }));
+});
 
 // ---------- feedback ----------
 document.addEventListener("click", (e) => {
@@ -879,7 +1148,7 @@ async function takeShared() {
   const q = new URLSearchParams(location.search), n = q.get("shared");
   if (n === null) return;
   history.replaceState(null, "", location.pathname);
-  if (n === "lost") { toast(t("Recorte wasn't ready for that yet. Share the photos again.")); return; }
+  if (n === "lost") { toast(t("Recorte was still setting up. Share the photos again: it works from now on.")); return; }
   const files = [];
   try {
     const c = await caches.open("recorte-share");
@@ -892,5 +1161,5 @@ async function takeShared() {
   if (files.length) addFiles(files);
   else toast(t("No photo came with the share. Try choosing it here instead."));
 }
-takeShared();
+takeShared().then(offerResume);
 document.documentElement.lang = LANG;

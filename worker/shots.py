@@ -23,6 +23,7 @@ with sync_playwright() as p:
             tag = f"{lang}{'-dark' if dark else ''}"
             pg.screenshot(path=str(OUT / f"phone-home-{tag}.png"))
             pg.set_input_files("#pick", DOG)
+            pg.click("#dlGo", timeout=15000)  # the ask before the download (U-RC1)
             pg.wait_for_timeout(1500)
             pg.screenshot(path=str(OUT / f"phone-cutting-{tag}.png"))
             pg.wait_for_function("() => __R.cur && __R.cur.state === 'done'", timeout=240000)
@@ -43,6 +44,7 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.goto(f"{BASE}/?ep=cpu")
     pg.set_input_files("#pick", [DOG, DOG])
+    pg.click("#dlGo", timeout=15000)  # the ask before the download (U-RC1)
     pg.wait_for_function("() => __R.items.every((i) => i.state === 'done')", timeout=240000)
     pg.wait_for_timeout(500)
     pg.screenshot(path=str(OUT / "desktop-two.png"))
