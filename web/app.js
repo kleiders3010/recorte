@@ -541,6 +541,13 @@ function updateBusy() {
   if (st === "stopped") $("#failText").textContent = t("Stopped before this photo was cut out.");
   const done = st === "done";
   for (const b of document.querySelectorAll(".tools .chip, #saveBtn, #shareBtn")) if (b.id !== "undoBtn") b.disabled = !done || saving;
+  // APP-RULES 289 (Cambia U-C9 sweep): a saved photo's button says "Saved" and waits for a change (another
+  // background, the brush), so a second tap doesn't make a duplicate; Share stays for sending it on
+  if (!saving) {
+    const savedNow = done && !!it?.saved;
+    $("#saveBtn").textContent = savedNow ? t("Saved") : t("Save");
+    if (savedNow) $("#saveBtn").disabled = true;
+  }
   $("#bgColor").disabled = $("#bgPhoto").disabled = !done;
   $("#colorChip").classList.toggle("off", !done);
   $("#photoChip").classList.toggle("off", !done);

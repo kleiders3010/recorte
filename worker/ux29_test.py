@@ -89,9 +89,15 @@ with sync_playwright() as p:
     pg.evaluate("() => { window.__saves = 0; const o = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.__saves++; return o.call(this); }; }")
     pg.evaluate("() => { const b = document.getElementById('saveBtn'); b.click(); window.__during = [b.disabled, b.textContent]; b.click(); }")
     during = pg.evaluate("window.__during")
-    pg.wait_for_function("() => !document.getElementById('saveBtn').disabled", timeout=30000)
+    pg.wait_for_function("() => document.getElementById('saveBtn').textContent === 'Saved'", timeout=30000)
     pg.wait_for_timeout(500)
     check(during[0] and "Saving" in during[1] and pg.evaluate("window.__saves") == 1, f"Save shows it is working and saves once ({during}, {pg.evaluate('window.__saves')} saves)")
+    # APP-RULES 289: once saved the button says so and waits for a change; another background makes it live again
+    check(pg.evaluate("document.getElementById('saveBtn').disabled"), "a saved photo's Save waits for a change")
+    # another colour is a change (the kind stays "color" for the resume check below)
+    pg.evaluate("() => { const c = document.getElementById('bgColor'); c.value = '#123456'; c.dispatchEvent(new Event('input')); }")
+    pg.wait_for_function("() => !document.getElementById('saveBtn').disabled && document.getElementById('saveBtn').textContent === 'Save'", timeout=5000)
+    check(True, "a change makes Save live again")
 
     # U-RC3: the photos come back after the page is closed
     pg.wait_for_timeout(800)

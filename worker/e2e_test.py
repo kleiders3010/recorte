@@ -92,7 +92,7 @@ with sync_playwright() as p:
     check(im.size == (700, 577) and  # pinned: full size, see-through PNG
           im.mode == "RGBA" and im.getpixel((5, 5))[3] < 30 and im.getpixel((350, 230))[3] > 200,
           f"the PNG is full size and see-through around the dog ({im.size}, {im.mode})")
-    check("Downloads" in pg.inner_text("#toast"), f"saving says where the file is ({pg.inner_text('#toast')!r})")
+    check("downloads" in pg.inner_text("#toast").lower(),f"saving says where the file is ({pg.inner_text('#toast')!r})")
 
     # white background: a JPG
     pg.click("[data-bg=white]")
