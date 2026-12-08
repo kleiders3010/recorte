@@ -100,6 +100,7 @@ const DICT = {
     "{a} of {b} MB": "{a} de {b} MB",
     "Photo": "Foto",
     "{name} isn't a photo, so it was left out.": "{name} no es una foto, así que quedó afuera.",
+    "{names} aren't photos, so they were left out.": "{names} no son fotos, así que quedaron afuera.",
     "Recorte wasn't ready for that yet. Share the photos again.": "Recorte todavía no estaba listo para eso. Compartí las fotos de nuevo.",
     "No photo came with the share. Try choosing it here instead.": "No llegó ninguna foto. Probá elegirla desde acá.",
     "{n} cut-out photos aren't saved. Tap Back again to leave without them.": "Hay {n} fotos recortadas sin guardar. Tocá Volver de nuevo para salir sin ellas.",

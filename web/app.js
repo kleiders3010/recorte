@@ -275,7 +275,9 @@ function baseName(name) {
 async function addFiles(list, show) {
   const files = [...list].filter((f) => f && (f.type.startsWith("image/") || /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(f.name)));
   const skipped = [...list].filter((f) => !files.includes(f));
-  for (const f of skipped) toast(t("{name} isn't a photo, so it was left out.", { name: f.name }));
+  // one notice names them all (one per file replaced the one before, so only the last was seen)
+  if (skipped.length === 1) toast(t("{name} isn't a photo, so it was left out.", { name: skipped[0].name }));
+  else if (skipped.length) toast(t("{names} aren't photos, so they were left out.", { names: skipped.map((f) => f.name).join(", ") }));
   if (!files.length) return;
   const added = [];
   for (const file of files) {

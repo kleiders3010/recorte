@@ -40,9 +40,12 @@ with sync_playwright() as p:
     # a photo and a text file: the text file is reported by name, the photo goes to work
     txt = pathlib.Path(tempfile.gettempdir()) / "notes.txt"
     txt.write_text("not a photo", encoding="utf-8")
-    pg.set_input_files("#pick", [DOG, str(txt)])
+    pdf = pathlib.Path(tempfile.gettempdir()) / "list.pdf"
+    pdf.write_text("not a photo either", encoding="utf-8")
+    pg.set_input_files("#pick", [DOG, str(txt), str(pdf)])
     pg.wait_for_selector("#toast:not([hidden])")
-    check("notes.txt" in pg.inner_text("#toast"), f"a file that isn't a photo is named ({pg.inner_text('#toast')!r})")
+    # two left out: one notice names both (one notice each used to leave only the last on screen)
+    check("notes.txt" in pg.inner_text("#toast") and "list.pdf" in pg.inner_text("#toast"), f"every file that isn't a photo is named ({pg.inner_text('#toast')!r})")
     pg.wait_for_selector("#dlSheet:not([hidden])", timeout=10000)
     check(True, "the download sheet shows")
     check(pg.evaluate("document.activeElement && document.getElementById('dlSheet').contains(document.activeElement)"), "focus is in the download sheet")
