@@ -271,7 +271,8 @@ function baseName(name) {
   return !b || /^image$/i.test(b) ? `${t("Photo")} ${new Date().toISOString().slice(0, 10)}` : b;
 }
 
-async function addFiles(list) {
+// show: the first new photo is the one on screen (a share), even when others are open
+async function addFiles(list, show) {
   const files = [...list].filter((f) => f && (f.type.startsWith("image/") || /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(f.name)));
   const skipped = [...list].filter((f) => !files.includes(f));
   for (const f of skipped) toast(t("{name} isn't a photo, so it was left out.", { name: f.name }));
@@ -283,7 +284,7 @@ async function addFiles(list) {
     added.push(it);
   }
   showWork();
-  if (!S.cur || !S.items.includes(S.cur)) select(added[0]);
+  if (show || !S.cur || !S.items.includes(S.cur)) select(added[0]);
   else drawStrip();
   saveSession();
   processNext();
@@ -621,16 +622,16 @@ async function writeSession() {
 }
 const dropSession = () => { clearTimeout(saveT); idb("readwrite", (s) => s.delete("session")).catch(() => {}); };
 
+const readSession = () => idb("readonly", (s) => s.get("session")).catch(() => null);
 async function offerResume() {
-  let ses = null;
-  try { ses = await idb("readonly", (s) => s.get("session")); } catch {}
+  const ses = await readSession();
   if (!ses?.items?.length || !$("#work").hidden || S.items.length) return;
   $("#resumeText").textContent = t("{n} photos from last time are still here.", { n: ses.items.length });
   $("#resume").hidden = false;
   $("#resumeGo").onclick = () => resume(ses);
   $("#resumeDrop").onclick = () => { $("#resume").hidden = true; dropSession(); $("#pickBtn").focus(); };
 }
-async function resume(ses) {
+async function resume(ses, quiet) { // quiet: another photo is about to be shown (a share)
   $("#resume").hidden = true;
   const added = [];
   for (const x of ses.items) {
@@ -653,7 +654,7 @@ async function resume(ses) {
     added.push(it);
   }
   showWork();
-  select(added[Math.min(Math.max(0, ses.cur), added.length - 1)]);
+  if (!quiet) select(added[Math.min(Math.max(0, ses.cur), added.length - 1)]);
   processNext();
 }
 
@@ -1165,8 +1166,13 @@ async function takeShared() {
       await c.delete(k);
     }
   } catch {}
-  if (files.length) addFiles(files);
-  else toast(t("No photo came with the share. Try choosing it here instead."));
+  if (files.length) {
+    // photos kept from last time (not left on purpose) stay, the shared ones join them: a share never replaces them
+    // unseen (the start page's "still here" offer is skipped on this path)
+    const ses = await readSession();
+    if (ses?.items?.length && !S.items.length) await resume(ses, true);
+    addFiles(files, true);
+  } else toast(t("No photo came with the share. Try choosing it here instead."));
 }
 takeShared().then(offerResume);
 document.documentElement.lang = LANG;

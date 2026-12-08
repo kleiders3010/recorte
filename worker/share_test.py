@@ -56,6 +56,30 @@ with sync_playwright() as p:
     check("shared" not in pg.url, f"the address is clean afterwards ({pg.url})")
     left = pg.evaluate("caches.open('recorte-share').then((c) => c.keys()).then((k) => k.length)")
     check(left == 0, f"nothing shared stays kept after it is opened ({left})")
+    # 3. the page is closed with those photos open (Android does that), then one more photo is shared: the kept
+    #    photos stay and the shared one joins them, on screen (a share used to replace the kept ones unseen)
+    pg.wait_for_timeout(1200)  # the open photos are written down 0.4 s after a change
+    pg.close()
+    pg = c2.new_page()
+    pg.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+    pg.goto(f"{BASE}/?ep=cpu")
+    pg.wait_for_selector("#resume:not([hidden])", timeout=10000)
+    pg.evaluate(FORM)
+    pg.set_input_files("#shareIn", DOG)
+    with pg.expect_navigation():
+        pg.evaluate("document.getElementById('shareForm').submit()")
+    pg.wait_for_selector("#work:not([hidden])", timeout=10000)
+    try:
+        pg.wait_for_function("() => __R.items.length >= 3", timeout=5000)
+    except Exception:
+        pass
+    n = pg.evaluate("__R.items.length")
+    check(n == 3, f"a share keeps the photos from last time and adds the new one ({n} open)")  # pinned: 2 kept + 1 shared
+    check(pg.evaluate("__R.cur === __R.items[__R.items.length - 1]"), "the shared photo is the one on screen")
+    pg.wait_for_timeout(1200)
+    kept = pg.evaluate("""() => new Promise((ok) => { const r = indexedDB.open('recorte', 1);
+      r.onsuccess = () => { const q = r.result.transaction('s').objectStore('s').get('session'); q.onsuccess = () => ok(q.result ? q.result.items.length : 0); }; })""")
+    check(kept == 3, f"all three are written down for next time ({kept})")
     check(not [e for e in errors if e.startswith("pageerror")], "no page errors")
     c2.close()
     b.close()
