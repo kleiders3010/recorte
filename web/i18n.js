@@ -129,6 +129,10 @@ const DICT = {
     "Downloading {name}. If it doesn't show in your downloads, use Share.": "Descargando {name}. Si no aparece en tus descargas, usá Compartir.",
     "Saved {n} photos in your Downloads": "Se guardaron {n} fotos en tus Descargas",
     "Saved {n} photo in your Downloads": "Se guardó {n} foto en tus Descargas",
+    "Recorte · not found": "Recorte · no encontrada",
+    "Not found": "No encontrada",
+    "This page doesn't exist.": "Esta página no existe.",
+    "Open Recorte": "Abrir Recorte",
     "No connection. Open Recorte once with internet, and after that it works offline.": "No hay conexión. Abrí Recorte una vez con internet y después funciona sin conexión.",
   },
 };

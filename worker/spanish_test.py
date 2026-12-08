@@ -1,5 +1,5 @@
 # Every English text the page can show has a Spanish entry (APP-RULES 180): t("...") in the scripts, the LABEL table,
-# the visible text and aria-labels / titles of index.html and offline.html, and the one-forms of counted texts.
+# the visible text and aria-labels / titles of index.html, offline.html and 404.html, and the one-forms of counted texts.
 #   python worker/spanish_test.py
 import html.parser, pathlib, re, sys
 
@@ -20,7 +20,7 @@ def need(text, where):
         want.setdefault(text, where)
 
 
-for f in ("app.js", "offline.js"):
+for f in ("app.js", "offline.js", "notfound.js"):
     src = (WEB / f).read_text(encoding="utf-8")
     for m in re.finditer(r'\bt\(\s*"((?:[^"\\]|\\.)*)"', src):
         need(m.group(1), f)
@@ -60,7 +60,7 @@ class P(html.parser.HTMLParser):
                 need(" ".join(part.split()), self.name)
 
 
-for f in ("index.html", "offline.html"):
+for f in ("index.html", "offline.html", "404.html"):  # 404.html: it was English only
     p = P(f)
     p.feed((WEB / f).read_text(encoding="utf-8"))
 # translatePage keeps "Free, no account, no ads · Open source" whole (the separator before a link is kept)
